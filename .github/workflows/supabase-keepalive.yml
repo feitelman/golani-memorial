@@ -14,6 +14,13 @@ on:
     - cron: "0 8 * * *" # every day at 08:00 UTC
   workflow_dispatch: {} # also runnable by hand from the Actions tab
 
+# GitHub itself switches OFF scheduled workflows after 60 days without repo
+# activity (that is what stopped this ping in Dec 2026). The last step below
+# re-enables both scheduled workflows through the API on every run, which
+# resets that 60-day timer, so they never go dormant again.
+permissions:
+  actions: write # only to re-enable this repo's own workflows
+
 jobs:
   ping:
     runs-on: ubuntu-latest
@@ -44,3 +51,13 @@ jobs:
           fi
 
           echo "✅ Supabase project is awake — inactivity timer reset."
+
+      - name: Keep the scheduled workflows enabled (reset GitHub's 60-day timer)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in supabase-keepalive.yml supabase-backup.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" \
+              && echo "✅ $wf enabled" || echo "::warning::could not re-enable $wf"
+          done
